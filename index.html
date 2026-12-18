@@ -352,17 +352,23 @@ function impParse(L){
   }
   return {items,ign};
 }
+const nk=x=>String(x||'').trim().toLowerCase();
+function impPlan(L,r){let upd=0,add=0;const seen={};
+  r.items.forEach(x=>{const k=nk(x.nombre);const ex=db.productos.some(p=>nk(p.nombre)===k)||seen[k];if(L.mode!=='add'&&ex)upd++;else add++;seen[k]=1;});
+  return {upd,add};}
 function impPreview(L){
   if(!String(L.text||'').trim())return '<div class="sub">Todavía no pegaste nada.</div>';
   const r=impParse(L);
   if(!r.items.length)return `<div class="sub red">No encontré filas válidas.${L.k==='prod'?' Cada producto necesita un nombre y al menos un precio.':' Cada cliente necesita un nombre.'}</div>`;
   const ex=r.items.slice(0,5).map(x=>L.k==='cli'?`<div><b>${esc(x.nombre)}</b> <span class="mu">${esc(x.direccion||'sin dirección')}</span></div>`:`<div><b>${esc(x.nombre)}</b> <span class="mu">${x.precios.map(money).join(' · ')}</span></div>`).join('');
-  return `<div style="margin-bottom:6px"><b>${r.items.length}</b> ${L.k==='cli'?'cliente'+(r.items.length>1?'s':''):'producto'+(r.items.length>1?'s':'')} para agregar${r.ign?` · <span class="red">${r.ign} fila${r.ign>1?'s':''} ignorada${r.ign>1?'s':''}</span>`:''}</div><div class="prev">${ex}${r.items.length>5?`<div class="mu">… y ${r.items.length-5} más</div>`:''}</div>`;
+  let plan='';if(L.k==='prod'&&L.mode!=='add'){const q=impPlan(L,r);plan=`<div class="sub" style="margin-bottom:6px">Se actualizan precios de <b>${q.upd}</b> producto${q.upd==1?'':'s'} existente${q.upd==1?'':'s'} y se agregan <b>${q.add}</b> nuevo${q.add==1?'':'s'}.</div>`;}
+  return plan+`<div style="margin-bottom:6px"><b>${r.items.length}</b> ${L.k==='cli'?'cliente'+(r.items.length>1?'s':''):'producto'+(r.items.length>1?'s':'')} para agregar${r.ign?` · <span class="red">${r.ign} fila${r.ign>1?'s':''} ignorada${r.ign>1?'s':''}</span>`:''}</div><div class="prev">${ex}${r.items.length>5?`<div class="mu">… y ${r.items.length-5} más</div>`:''}</div>`;
 }
 function impSheet(L){
   const cl=L.k==='cli';
   return `<h3>Importar ${cl?'clientes':'productos'}</h3>
   <div class="sub" style="margin-bottom:8px">${cl?'Columnas: <b>Nombre</b> y <b>Dirección</b>.':'Columnas: <b>Nombre</b> y después los <b>precios</b>, uno por columna.'} Copiá las filas de tu planilla y pegalas acá, o elegí un archivo CSV. Se <b>agregan</b> a lo que ya tenés: si alguno ya existe, queda repetido.</div>
+  ${cl?'':`<div class="chips"><button class="chip ${L.mode!=='add'?'on':''}" data-act="impMode" data-m="upd">Actualizar precios si ya existe</button><button class="chip ${L.mode==='add'?'on':''}" data-act="impMode" data-m="add">Agregar siempre</button></div><div class="sub" style="margin-bottom:8px">Un producto "existe" si tiene el mismo nombre. Al actualizar, sus precios se reemplazan por los de la planilla; los pedidos ya hechos y el ranking no cambian.</div>`}
   <textarea data-in="impText" rows="6" placeholder="Pegá acá las filas…">${esc(L.text)}</textarea>
   <label class="btn ghost block" style="margin:8px 0">Elegir archivo CSV<input type="file" accept=".csv,.txt,text/csv,text/plain" data-in="impFile" style="display:none"></label>
   <div id="imp-prev">${impPreview(L)}</div>
@@ -589,7 +595,8 @@ acts.topNav=el=>{S.rk.d=shiftD(S.rk.d,S.rk.p,+el.dataset.d);render();};
 ins.topDay=(el,ev)=>{if(ev==='change'&&el.value){S.rk.d=el.value;render();}};
 
 /* Importar */
-acts.impOpen=el=>openScreen({t:'imp',k:el.dataset.k,text:''});
+acts.impOpen=el=>openScreen({t:'imp',k:el.dataset.k,text:'',mode:'upd'});
+acts.impMode=el=>{top().mode=el.dataset.m;render();};
 ins.impText=el=>{const L=top();L.text=el.value;const e=document.getElementById('imp-prev');if(e)e.innerHTML=impPreview(L);};
 ins.impFile=el=>{const f=el.files&&el.files[0];if(!f)return;const L=top();
   const r=new FileReader();r.onload=()=>{let t=String(r.result);
@@ -599,7 +606,9 @@ ins.impFile=el=>{const f=el.files&&el.files[0];if(!f)return;const L=top();
 acts.impDo=()=>{
   const L=top();const r=impParse(L);if(!r.items.length){toast('No hay filas válidas para agregar');return;}
   if(L.k==='cli')r.items.forEach(x=>db.clientes.push({id:nid(),nombre:x.nombre,direccion:x.direccion}));
-  else r.items.forEach(x=>db.productos.push({id:nid(),nombre:x.nombre,precios:x.precios}));
+  else{let u=0,a=0;r.items.forEach(x=>{const k=nk(x.nombre);const ex=L.mode==='add'?[]:db.productos.filter(p=>nk(p.nombre)===k);
+      if(ex.length){ex.forEach(p=>{p.precios=x.precios.slice();});u++;}else{db.productos.push({id:nid(),nombre:x.nombre,precios:x.precios});a++;}});
+    save();closeScreen();toast(`${a} agregado${a==1?'':'s'}, ${u} actualizado${u==1?'':'s'}`);return;}
   save();closeScreen();toast(`${r.items.length} ${L.k==='cli'?'cliente':'producto'}${r.items.length>1?'s':''} agregado${r.items.length>1?'s':''}`);
 };
 
