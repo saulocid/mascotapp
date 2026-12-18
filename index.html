@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Mis Pedidos</title>
+<title>Mascotapp</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--pri:#1f7a5c;--pri2:#e3f2ec;--bg:#f2f4f3;--card:#fff;--tx:#1c2824;--mu:#69776f;--bd:#dfe6e2;--red:#c0392b;--redbg:#fdecea;--amb:#8a5a00;--ambbg:#fdf0cf}
@@ -74,6 +74,10 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mu);
 #toast.on{opacity:1}
 .hdrback{border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:10px;width:40px;height:40px;font-size:22px;font-family:inherit}
 .dayn{display:flex;gap:8px;align-items:center;margin-bottom:10px}.dayn .btn{min-width:46px}
+.bar{height:6px;border-radius:4px;background:#eef1ef;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--pri);border-radius:4px}
+.rk{width:26px;font-weight:700;color:var(--mu);text-align:center}
+.prev{background:var(--bg);border-radius:10px;padding:8px 10px;font-size:14px}
+.prev div{padding:3px 0;border-bottom:1px solid #e6ebe8}.prev div:last-child{border-bottom:0}
 </style>
 </head>
 <body>
@@ -143,7 +147,7 @@ function boletaText(o){const c=ordCli(o);
     o.items.map(i=>`${i.cant} x ${i.nombre} (${money(i.precio)} c/u) = ${money(i.precio*i.cant)}`).join('\n')+`\nTOTAL: ${money(ordTotal(o))}`;}
 
 /* ================= Estado de pantalla ================= */
-const S={tab:'pedidos',f:'prox',q:'',qc:'',qp:'',day:todayStr(),stack:[]};
+const S={tab:'pedidos',f:'prox',q:'',qc:'',qp:'',day:todayStr(),rk:{p:'mes',d:todayStr(),by:'u'},stack:[]};
 const top=()=>S.stack[S.stack.length-1];
 let histOK=true,ignorePop=0;
 function openScreen(s){S.stack.push(s);
@@ -165,15 +169,16 @@ function render(){
   document.querySelectorAll('.scroll,.sheet').forEach((e,i)=>{e.scrollTop=sc[i]||0;});
 }
 function renderTab(){
-  const T=[['pedidos','📋','Pedidos'],['reparto','🚚','Reparto'],['clientes','👥','Clientes'],['productos','📦','Productos'],['mas','⚙️','Más']];
+  const T=[['pedidos','📋','Pedidos'],['reparto','🚚','Reparto'],['clientes','👥','Clientes'],['productos','📦','Productos'],['top','🏆','Ranking','Productos más comprados'],['mas','⚙️','Más']];
   $('#nav').innerHTML=T.map(t=>`<button class="${S.tab===t[0]?'on':''}" data-act="tab" data-t="${t[0]}"><span>${t[1]}</span>${t[2]}</button>`).join('');
-  const title=T.find(t=>t[0]===S.tab)[2];
+  const tt=T.find(t=>t[0]===S.tab),title=tt[3]||tt[2];
   $('#hdr').innerHTML=`<h1>${title}</h1>`+(S.tab==='productos'?'<button class="btn sm ghost" data-act="aumento">% Aumento</button>':'');
   $('#fab').style.display=['pedidos','clientes','productos'].includes(S.tab)?'block':'none';
   let h='';
   if(S.tab==='pedidos')h=pedidosView();
   else if(S.tab==='reparto')h=repartoView();
   else if(S.tab==='clientes')h=`<input data-in="qc" placeholder="Buscar cliente…" value="${esc(S.qc)}" style="margin-bottom:10px"><div id="list">${clientesList()}</div>`;
+  else if(S.tab==='top')h=topView();
   else if(S.tab==='productos')h=`<input data-in="qp" placeholder="Buscar producto…" value="${esc(S.qp)}" style="margin-bottom:10px"><div id="list">${productosList()}</div>`;
   else h=masView();
   $('#main').innerHTML=h;
@@ -191,6 +196,7 @@ function layerHtml(L){
     case 'pform':return sheet(pformSheet(L));
     case 'aumento':return sheet(aumentoSheet(L));
     case 'paste':return sheet(pasteSheet(L));
+    case 'imp':return sheet(impSheet(L));
     case 'confirm':return sheet(`<h3>${esc(L.msg)}</h3><div class="acts"><button class="btn ghost" data-act="back">Cancelar</button><button class="btn ${L.danger?'red':''}" data-act="confirmOk">${esc(L.ok||'Aceptar')}</button></div>`);
   }
   return '';
@@ -212,7 +218,7 @@ function backupBanner(){
 }
 function pedidosView(){
   let h=backupBanner();
-  if(!db.productos.length||!db.clientes.length)h+=`<div class="card"><b>Para empezar</b><div class="sub">Cargá tus productos y clientes (pestañas de abajo), o probá la app con datos de ejemplo.</div><div style="margin-top:10px"><button class="btn ghost block" data-act="sample">Cargar datos de ejemplo</button></div></div>`;
+  if(!db.productos.length||!db.clientes.length)h+=`<div class="card"><b>Para empezar</b><div class="sub">Cargá tus productos y clientes de a uno (pestañas de abajo), importalos desde una planilla, o probá la app con datos de ejemplo.</div><div class="acts" style="margin-top:10px"><button class="btn" data-act="goMas">Importar desde planilla</button><button class="btn ghost" data-act="sample">Datos de ejemplo</button></div></div>`;
   h+=`<div class="chips">${[['prox','Próximos'],['ant','Anteriores'],['todos','Todos']].map(c=>`<button class="chip ${S.f===c[0]?'on':''}" data-act="filtro" data-f="${c[0]}">${c[1]}</button>`).join('')}</div>
   <input data-in="q" placeholder="Buscar por cliente…" value="${esc(S.q)}" style="margin-bottom:10px"><div id="list">${pedidosList()}</div>`;
   return h;
@@ -269,11 +275,98 @@ function productosList(){
 /* ---------- Más ---------- */
 function masView(){
   const u=db.ultimoRespaldo;
-  return `<h2 style="margin-top:4px">Respaldo</h2><div class="card"><div class="sub" style="margin-bottom:10px">Los datos viven solo en este teléfono. Último respaldo: <b>${u?esc(fmtDate(u))+' ('+esc(u)+')':'nunca'}</b>${persistOK?'':'<br><span class="red">⚠️ Este navegador no permite guardar datos: no se está guardando nada.</span>'}</div>
+  return `<h2 style="margin-top:4px">Importar desde planilla</h2><div class="card"><div class="sub" style="margin-bottom:10px">Cargá muchos clientes o productos de una vez desde Google Sheets o Excel. Podés importar las veces que quieras: siempre se <b>agregan</b> a lo que ya tenés.</div>
+  <div class="acts"><button class="btn" data-act="impOpen" data-k="cli">Importar clientes</button><button class="btn" data-act="impOpen" data-k="prod">Importar productos</button></div></div>
+  <h2>Respaldo</h2><div class="card"><div class="sub" style="margin-bottom:10px">Los datos viven solo en este teléfono. Último respaldo: <b>${u?esc(fmtDate(u))+' ('+esc(u)+')':'nunca'}</b>${persistOK?'':'<br><span class="red">⚠️ Este navegador no permite guardar datos: no se está guardando nada.</span>'}</div>
   <div class="acts"><button class="btn" data-act="bkDownload">⬇ Descargar respaldo</button><button class="btn ghost" data-act="bkCopy">Copiar respaldo</button></div>
   <div class="acts" style="margin-top:8px"><label class="btn ghost" style="margin:0">Restaurar desde archivo<input type="file" accept=".json,application/json" data-in="file" style="display:none"></label><button class="btn ghost" data-act="bkPaste">Restaurar pegando texto</button></div></div>
   <h2>Datos</h2><div class="acts"><button class="btn ghost" data-act="sample">Cargar datos de ejemplo</button><button class="btn red" data-act="wipe">Borrar todo</button></div>
-  <div class="sub" style="text-align:center;margin-top:18px">Mis Pedidos · funciona sin internet</div>`;
+  <div class="sub" style="text-align:center;margin-top:18px">Mascotapp · funciona sin internet</div>`;
+}
+
+/* ---------- Ranking: productos más comprados ---------- */
+function shiftD(d,p,n){
+  if(p==='dia')return addDays(d,n);
+  const x=new Date(d+'T12:00:00');x.setDate(1);
+  if(p==='mes')x.setMonth(x.getMonth()+n);else x.setFullYear(x.getFullYear()+n);
+  return dstr(x);
+}
+function inPeriod(f){const R=S.rk;
+  if(R.p==='dia')return f===R.d;
+  if(R.p==='mes')return f.slice(0,7)===R.d.slice(0,7);
+  if(R.p==='anio')return f.slice(0,4)===R.d.slice(0,4);
+  return true;}
+function rkLabel(){const R=S.rk;
+  if(R.p==='mes'){let m=new Date(R.d+'T12:00:00').toLocaleDateString('es-AR',{month:'long',year:'numeric'}).replace(' de ',' ');return m.charAt(0).toUpperCase()+m.slice(1);}
+  if(R.p==='anio')return R.d.slice(0,4);
+  return '';}
+function topView(){
+  const R=S.rk;const os=db.pedidos.filter(o=>inPeriod(o.entrega));
+  const m={};let uni=0,tot=0;
+  os.forEach(o=>o.items.forEach(i=>{const k=String(i.nombre||'').trim().toLowerCase();const a=m[k]=m[k]||{n:i.nombre,u:0,t:0};a.u+=i.cant;a.t+=i.cant*i.precio;uni+=i.cant;tot+=i.cant*i.precio;}));
+  const l=Object.values(m).sort(R.by==='m'?(a,b)=>b.t-a.t||b.u-a.u:(a,b)=>b.u-a.u||b.t-a.t);
+  const max=l.length?(R.by==='m'?l[0].t:l[0].u):1;
+  const chip=(act,key,cur,label,extra)=>`<button class="chip ${cur===key?'on':''}" data-act="${act}" ${extra||''}>${label}</button>`;
+  let h=`<div class="chips">${[['dia','Día'],['mes','Mes'],['anio','Año'],['todo','Todo']].map(c=>chip('topP',c[0],R.p,c[1],'data-p="'+c[0]+'"')).join('')}</div>`;
+  if(R.p!=='todo')h+=`<div class="dayn"><button class="btn ghost" data-act="topNav" data-d="-1">‹</button>${R.p==='dia'?`<input type="date" data-in="topDay" value="${R.d}" style="flex:1;text-align:center;font-weight:600">`:`<div class="sp" style="text-align:center;font-weight:700">${esc(rkLabel())}</div>`}<button class="btn ghost" data-act="topNav" data-d="1">›</button></div>`;
+  if(R.p==='dia')h+=`<div class="sub" style="margin:-4px 4px 10px;text-align:center">${esc(longDate(R.d))}</div>`;
+  if(!l.length)return h+`<div class="empty">No hay pedidos en este período.</div>`;
+  h+=`<div class="card"><div class="row"><div class="sp"><div class="sub">Pedidos</div><b class="big">${os.length}</b></div><div class="sp"><div class="sub">Unidades</div><b class="big">${uni}</b></div><div class="sp" style="text-align:right"><div class="sub">Total</div><b style="font-size:18px">${money(tot)}</b></div></div></div>
+  <div class="chips">${chip('topBy','u',R.by,'Por unidades','data-by="u"')}${chip('topBy','m',R.by,'Por monto','data-by="m"')}</div>`;
+  h+=l.map((x,i)=>`<div class="card"><div class="row"><div class="rk">${i+1}</div><div class="sp"><b>${esc(x.n)}</b><div class="bar"><i style="width:${Math.max(3,Math.round((R.by==='m'?x.t:x.u)/max*100))}%"></i></div></div><div style="text-align:right"><b>${x.u} u.</b><div class="sub">${money(x.t)}</div></div></div></div>`).join('');
+  return h;
+}
+
+/* ---------- Importar clientes / productos desde planilla ---------- */
+function parseTable(text){
+  text=String(text||'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
+  const first=text.split('\n').find(l=>l.trim())||'';
+  const delim=first.indexOf('\t')>=0?'\t':(first.split(';').length>first.split(',').length?';':',');
+  const rows=[];let row=[],cur='',q=false;
+  for(let i=0;i<text.length;i++){const ch=text[i];
+    if(q){if(ch==='"'){if(text[i+1]==='"'){cur+='"';i++;}else q=false;}else cur+=ch;}
+    else if(ch==='"'&&cur==='')q=true;
+    else if(ch===delim){row.push(cur);cur='';}
+    else if(ch==='\n'){row.push(cur);rows.push(row);row=[];cur='';}
+    else cur+=ch;}
+  row.push(cur);rows.push(row);
+  return rows.map(r=>r.map(c=>c.trim())).filter(r=>r.some(c=>c));
+}
+function parseMoney(s){
+  s=String(s||'').replace(/[^\d.,]/g,'');if(!s)return 0;
+  const lc=s.lastIndexOf(','),ld=s.lastIndexOf('.');
+  if(lc>=0&&ld>=0){s=lc>ld?s.replace(/\./g,'').replace(',','.'):s.replace(/,/g,'');}
+  else if(lc>=0){s=/^\d{1,3}(,\d{3})+$/.test(s)?s.replace(/,/g,''):s.replace(',','.');}
+  else if(ld>=0&&/^\d{1,3}(\.\d{3})+$/.test(s)){s=s.replace(/\./g,'');}
+  const n=parseFloat(s);return isNaN(n)||n<0?0:n;
+}
+function impParse(L){
+  let rows=parseTable(L.text);const items=[];let ign=0;
+  if(L.k==='cli'){
+    if(rows.length&&/^(nombre|cliente|clientes|name)$/i.test(rows[0][0]))rows.shift();
+    rows.forEach(r=>{if(r[0])items.push({nombre:r[0],direccion:r[1]||''});else ign++;});
+  }else{
+    if(rows.length&&/^(nombre|producto|productos|nombre del producto|name)$/i.test(rows[0][0]))rows.shift();
+    rows.forEach((r,i)=>{const pr=[];r.slice(1).forEach(x=>{const n=parseMoney(x);if(n>0&&pr.indexOf(n)<0)pr.push(n);});
+      if(r[0]&&pr.length)items.push({nombre:r[0],precios:pr});else if(i===0&&r[0]&&!pr.length&&!items.length&&rows.length>1)return;else ign++;});
+  }
+  return {items,ign};
+}
+function impPreview(L){
+  if(!String(L.text||'').trim())return '<div class="sub">Todavía no pegaste nada.</div>';
+  const r=impParse(L);
+  if(!r.items.length)return `<div class="sub red">No encontré filas válidas.${L.k==='prod'?' Cada producto necesita un nombre y al menos un precio.':' Cada cliente necesita un nombre.'}</div>`;
+  const ex=r.items.slice(0,5).map(x=>L.k==='cli'?`<div><b>${esc(x.nombre)}</b> <span class="mu">${esc(x.direccion||'sin dirección')}</span></div>`:`<div><b>${esc(x.nombre)}</b> <span class="mu">${x.precios.map(money).join(' · ')}</span></div>`).join('');
+  return `<div style="margin-bottom:6px"><b>${r.items.length}</b> ${L.k==='cli'?'cliente'+(r.items.length>1?'s':''):'producto'+(r.items.length>1?'s':'')} para agregar${r.ign?` · <span class="red">${r.ign} fila${r.ign>1?'s':''} ignorada${r.ign>1?'s':''}</span>`:''}</div><div class="prev">${ex}${r.items.length>5?`<div class="mu">… y ${r.items.length-5} más</div>`:''}</div>`;
+}
+function impSheet(L){
+  const cl=L.k==='cli';
+  return `<h3>Importar ${cl?'clientes':'productos'}</h3>
+  <div class="sub" style="margin-bottom:8px">${cl?'Columnas: <b>Nombre</b> y <b>Dirección</b>.':'Columnas: <b>Nombre</b> y después los <b>precios</b>, uno por columna.'} Copiá las filas de tu planilla y pegalas acá, o elegí un archivo CSV. Se <b>agregan</b> a lo que ya tenés: si alguno ya existe, queda repetido.</div>
+  <textarea data-in="impText" rows="6" placeholder="Pegá acá las filas…">${esc(L.text)}</textarea>
+  <label class="btn ghost block" style="margin:8px 0">Elegir archivo CSV<input type="file" accept=".csv,.txt,text/csv,text/plain" data-in="impFile" style="display:none"></label>
+  <div id="imp-prev">${impPreview(L)}</div>
+  <div class="acts" style="margin-top:12px"><button class="btn ghost" data-act="back">Cancelar</button><button class="btn" data-act="impDo">Agregar</button></div>`;
 }
 
 /* ---------- Pedido: elegir cliente ---------- */
@@ -487,6 +580,27 @@ acts.saveAumento=()=>{
   const r=+g('f_red').value;const f=v=>Math.round(v*(1+pct/100)/r)*r;
   db.productos.forEach(p=>{p.precios=p.precios.map(f);});
   save();closeScreen();toast(`Precios actualizados en ${db.productos.length} productos`);
+};
+
+/* Ranking */
+acts.topP=el=>{S.rk.p=el.dataset.p;render();};
+acts.topBy=el=>{S.rk.by=el.dataset.by;render();};
+acts.topNav=el=>{S.rk.d=shiftD(S.rk.d,S.rk.p,+el.dataset.d);render();};
+ins.topDay=(el,ev)=>{if(ev==='change'&&el.value){S.rk.d=el.value;render();}};
+
+/* Importar */
+acts.impOpen=el=>openScreen({t:'imp',k:el.dataset.k,text:''});
+ins.impText=el=>{const L=top();L.text=el.value;const e=document.getElementById('imp-prev');if(e)e.innerHTML=impPreview(L);};
+ins.impFile=el=>{const f=el.files&&el.files[0];if(!f)return;const L=top();
+  const r=new FileReader();r.onload=()=>{let t=String(r.result);
+    if(t.indexOf('\uFFFD')>=0){const r2=new FileReader();r2.onload=()=>{L.text=String(r2.result);render();};r2.readAsText(f,'windows-1252');}
+    else{L.text=t;render();}};
+  r.readAsText(f);el.value='';};
+acts.impDo=()=>{
+  const L=top();const r=impParse(L);if(!r.items.length){toast('No hay filas válidas para agregar');return;}
+  if(L.k==='cli')r.items.forEach(x=>db.clientes.push({id:nid(),nombre:x.nombre,direccion:x.direccion}));
+  else r.items.forEach(x=>db.productos.push({id:nid(),nombre:x.nombre,precios:x.precios}));
+  save();closeScreen();toast(`${r.items.length} ${L.k==='cli'?'cliente':'producto'}${r.items.length>1?'s':''} agregado${r.items.length>1?'s':''}`);
 };
 
 /* Respaldo */

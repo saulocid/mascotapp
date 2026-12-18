@@ -1,6 +1,6 @@
 // Service worker: guarda la app en el teléfono para que abra sin internet.
 // Si cambiás index.html, subí el número de versión para forzar la actualización.
-const CACHE = 'Mascotapp';
+const CACHE = 'Mascotapp-v2';
 const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
