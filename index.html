@@ -74,6 +74,7 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mu);
 #toast.on{opacity:1}
 .hdrback{border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:10px;width:40px;height:40px;font-size:22px;font-family:inherit}
 .dayn{display:flex;gap:8px;align-items:center;margin-bottom:10px}.dayn .btn{min-width:46px}
+.ccl{display:inline-block;background:#fff3cd;color:#8a5a00;border:1px solid #f0d78a;border-radius:8px;padding:2px 10px;font-weight:700;font-size:13px;letter-spacing:.5px}
 .bar{height:6px;border-radius:4px;background:#eef1ef;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--pri);border-radius:4px}
 .rk{width:26px;font-weight:700;color:var(--mu);text-align:center}
 .prev{background:var(--bg);border-radius:10px;padding:8px 10px;font-size:14px}
@@ -239,7 +240,7 @@ function carga(day){
   const m={};db.pedidos.filter(o=>o.entrega===day).forEach(o=>o.items.forEach(i=>{const a=m[i.prodId]=m[i.prodId]||{n:i.nombre,c:0};a.c+=i.cant;}));
   return Object.values(m).sort((a,b)=>a.n.localeCompare(b.n));
 }
-const cargaText=day=>{const c=carga(day);return `Carga para ${longDate(day)}\n`+c.map(x=>`${x.c} ${x.n}`).join('\n')+`\nTotal: ${c.reduce((s,x)=>s+x.c,0)}`;};
+const cargaText=day=>{const c=carga(day);return `Carga para ${longDate(day)}\n`+c.map(x=>`${x.c} ${x.n}`).join('\n')+`\nTotal productos: ${c.reduce((s,x)=>s+x.c,0)}`;};
 function repartoView(){
   const day=S.day;const os=db.pedidos.filter(o=>o.entrega===day);
   let h=`<div class="dayn"><button class="btn ghost" data-act="dia" data-d="-1">‹</button><input type="date" data-in="day" value="${day}" style="flex:1;text-align:center;font-weight:600"><button class="btn ghost" data-act="dia" data-d="1">›</button></div>
@@ -247,7 +248,7 @@ function repartoView(){
   if(!os.length)return h+`<div class="empty">No hay pedidos con entrega este día.</div>`;
   const c=carga(day),tot=c.reduce((s,x)=>s+x.c,0);
   h+=`<h2 style="margin-top:4px">Total a llevar</h2><div class="card">
-  <table class="tbl">${c.map(x=>`<tr><td>${esc(x.n)}</td><td>${x.c}</td></tr>`).join('')}<tr><td><b>TOTAL</b></td><td class="big" style="font-size:22px">${tot}</td></tr></table>
+  <table class="tbl">${c.map(x=>`<tr><td>${esc(x.n)}</td><td>${x.c}</td></tr>`).join('')}<tr><td><b>TOTAL PRODUCTOS</b></td><td class="big" style="font-size:22px">${tot}</td></tr><tr><td><b>TOTAL VENTAS</b></td><td class="big" style="font-size:18px;white-space:nowrap">${money(os.reduce((s,o)=>s+ordTotal(o),0))}</td></tr></table>
   <div style="margin-top:10px"><button class="btn ghost block" data-act="copyCarga">Copiar lista de carga</button></div></div>`;
   h+=`<h2>Entregas · ${os.length} pedido${os.length>1?'s':''} · ${money(os.reduce((s,o)=>s+ordTotal(o),0))}</h2>`+
     os.slice().sort((a,b)=>ordCli(a).nombre.localeCompare(ordCli(b).nombre)).map(o=>{const cl=ordCli(o);
@@ -405,6 +406,7 @@ function orderScreen(L){
   <div style="padding:12px 12px 0"><input data-in="opq" placeholder="Buscar producto…" value="${esc(L.pq)}"></div>
   <div class="scroll" id="olist">${orderList(L)}</div>
   <div class="foot"><label class="f" style="margin:0 0 10px">Fecha de reparto<input type="date" data-in="entrega" value="${L.entrega}"></label>
+  <label class="row" style="margin:0 0 10px;gap:8px;justify-content:flex-start"><input type="checkbox" data-in="ccIn" style="width:22px;height:22px;flex:none;margin:0"${L.cc?' checked':''}><span>Cuenta corriente</span></label>
   <div class="row"><div class="sp"><div class="sub" id="on">0 unidades</div><b class="big" id="ot">$ 0</b></div><button class="btn" data-act="saveOrder">${L.id?'Guardar cambios':'Guardar pedido'}</button></div></div></div>`;
 }
 function priceChips(L,p){
@@ -424,9 +426,9 @@ function orderList(L){
     ${n>0?priceChips(L,p):''}</div>`;}).join('');
 }
 function refreshOrderList(L){const e=$('#olist');if(!e)return;const s=e.scrollTop;e.innerHTML=orderList(L);e.scrollTop=s;updateOrderFoot(L);}
-function newOrder(clienteId){return {t:'order',id:null,clienteId:clienteId||null,cl:null,step:clienteId?'prod':'cliente',q:'',pq:'',qty:{},pr:{},cu:{},entrega:addDays(todayStr(),1)};}
+function newOrder(clienteId){return {t:'order',id:null,clienteId:clienteId||null,cl:null,step:clienteId?'prod':'cliente',q:'',pq:'',qty:{},pr:{},cu:{},cc:false,entrega:addDays(todayStr(),1)};}
 function editOrder(o){
-  const L={t:'order',id:o.id,clienteId:o.clienteId,cl:o.cliente||null,step:'prod',q:'',pq:'',qty:{},pr:{},cu:{},entrega:o.entrega};
+  const L={t:'order',id:o.id,clienteId:o.clienteId,cl:o.cliente||null,step:'prod',q:'',pq:'',qty:{},pr:{},cu:{},cc:!!o.cc,entrega:o.entrega};
   o.items.forEach(i=>{L.qty[i.prodId]=i.cant;L.pr[i.prodId]=i.precio;});return L;
 }
 
@@ -451,7 +453,7 @@ function detSheet(L){
   <div class="sub">Reparto: <b>${esc(longDate(o.entrega))}</b></div>
   <table class="bol"><tr class="th"><td>Cant.</td><td>Producto</td><td>P. unit.</td><td>Total</td></tr>
   ${o.items.map(i=>`<tr><td>${i.cant}</td><td>${esc(i.nombre)}</td><td>${money(i.precio)}</td><td>${money(i.precio*i.cant)}</td></tr>`).join('')}</table>
-  <div class="row" style="padding:8px 4px 14px"><b class="sp">TOTAL</b><b class="big">${money(ordTotal(o))}</b></div>
+  <div class="row" style="padding:8px 4px 14px"><b class="sp">TOTAL${o.cc?' <span class="ccl">CTA. CTE.</span>':''}</b><b class="big">${money(ordTotal(o))}</b></div>
   <div class="acts"><button class="btn" data-act="editOrd" data-id="${o.id}">Editar</button><button class="btn ghost" data-act="copyBol" data-id="${o.id}">Copiar boleta</button>
   <a class="btn ghost" href="https://wa.me/?text=${encodeURIComponent(boletaText(o))}" target="_blank" rel="noopener">💬 WhatsApp</a></div>
   <div class="acts" style="margin-top:8px"><button class="btn red" data-act="delOrd" data-id="${o.id}">Eliminar</button><button class="btn ghost" data-act="back">Cerrar</button></div>`;
@@ -537,12 +539,13 @@ ins.qtyIn=(el,ev)=>{const L=top(),id=el.dataset.id,p=prod(+id);const was=(L.qty[
 acts.setPr=el=>{const L=top();L.pr[el.dataset.id]=+el.dataset.v;L.cu[el.dataset.id]=false;render();updateOrderFoot(L);};
 acts.otroPr=el=>{const L=top();L.cu[el.dataset.id]=true;render();const i=document.querySelector('[data-in=prIn][data-id="'+el.dataset.id+'"]');if(i)i.focus();};
 ins.prIn=el=>{const L=top(),id=el.dataset.id;L.pr[id]=num(el.value);L.cu[id]=true;setLine(L,prod(+id));updateOrderFoot(L);};
+ins.ccIn=el=>{top().cc=el.checked;};
 ins.entrega=el=>{if(el.value)top().entrega=el.value;};
 acts.saveOrder=()=>{
   const L=top();const items=draftItems(L);if(!items.length){toast('Agregá al menos un producto');return;}
   const c=clientOf(L);const snap={nombre:c.nombre,direccion:c.direccion||''};
-  if(L.id){const o=ord(L.id);o.clienteId=cli(L.clienteId)?L.clienteId:o.clienteId;o.cliente=snap;o.items=items;o.entrega=L.entrega;}
-  else db.pedidos.push({id:nid(),creado:todayStr(),clienteId:L.clienteId,cliente:snap,items,entrega:L.entrega});
+  if(L.id){const o=ord(L.id);o.clienteId=cli(L.clienteId)?L.clienteId:o.clienteId;o.cliente=snap;o.items=items;o.entrega=L.entrega;o.cc=!!L.cc;}
+  else db.pedidos.push({id:nid(),creado:todayStr(),clienteId:L.clienteId,cliente:snap,items,entrega:L.entrega,cc:!!L.cc});
   save();closeScreen();toast('Pedido guardado');
 };
 
