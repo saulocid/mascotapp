@@ -77,6 +77,7 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mu);
 .dayn{display:flex;gap:8px;align-items:center;margin-bottom:10px}.dayn .btn{min-width:46px}
 .ccrow{display:flex;gap:8px;align-items:center;margin:-2px 2px 8px}
 .zb{display:flex;gap:8px;margin-bottom:10px}.zb button{flex:1;border:2px solid var(--bd);background:#fff;border-radius:12px;padding:9px 0;font:inherit;font-weight:700;color:var(--mu)}.zb button.on{border-color:var(--pri);background:var(--pri);color:#fff}.zb button.on.m{border-color:#b45309;background:#b45309}
+.calc{width:100%;border-collapse:collapse;font-size:17px}.calc td{padding:5px 2px}.calc .op{width:24px;font-weight:700;color:var(--mu)}.calc .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.calc tr.res td{border-top:2px solid var(--tx);padding-top:9px;font-size:22px;font-weight:800}
 .cjx{border:0;background:none;font-size:18px;padding:4px 8px;color:var(--mu)}
 .ccl{display:inline-block;background:#fff3cd;color:#8a5a00;border:1px solid #f0d78a;border-radius:8px;padding:2px 10px;font-weight:700;font-size:13px;letter-spacing:.5px}
 .bar{height:6px;border-radius:4px;background:#eef1ef;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--pri);border-radius:4px}
@@ -150,7 +151,16 @@ const ordCli=o=>cli(o.clienteId)||o.cliente||{nombre:'(cliente borrado)',direcci
 const ordTotal=o=>o.items.reduce((s,i)=>s+i.precio*i.cant,0);
 const unidades=o=>o.items.reduce((s,i)=>s+i.cant,0);
 const itemsText=o=>o.items.map(i=>`${i.cant}× ${i.nombre}`).join(', ');
-const mapLink=c=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(c.direccion+', Mendoza, Argentina');
+const MQ='https://www.google.com/maps/search/?api=1&query=';
+function mapLink(c){
+  const co=t=>{const m=String(t||'').trim().match(/^\(?\s*(-?\d{1,3}(?:\.\d+)?)\s*[,;]?\s*(-?\d{1,3}(?:\.\d+)?)\s*\)?$/);return m?m[1]+','+m[2]:null;};
+  const u=String(c.ubic||'').trim();
+  if(/^https?:\/\//i.test(u))return u;
+  const k=co(u)||co(c.direccion);if(k)return MQ+k;
+  if(u)return MQ+encodeURIComponent(u);
+  return MQ+encodeURIComponent((c.direccion||'')+', Mendoza, Argentina');
+}
+const hasMap=c=>!!((c.ubic||'').trim()||(c.direccion||'').trim());
 let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2200);}
 function copyText(t,ok){try{navigator.clipboard.writeText(t).then(()=>toast(ok||'Copiado'),()=>toast('No se pudo copiar'));}catch(e){toast('No se pudo copiar');}}
 function boletaText(o){const c=ordCli(o);
@@ -158,7 +168,7 @@ function boletaText(o){const c=ordCli(o);
     o.items.map(i=>`${i.cant} x ${i.nombre} (${money(i.precio)} c/u) = ${money(i.precio*i.cant)}`).join('\n')+`\nTOTAL: ${money(ordTotal(o))}`;}
 
 /* ================= Estado de pantalla ================= */
-const S={tab:'pedidos',f:'prox',q:'',qc:'',qp:'',day:todayStr(),zona:'p',cj:{sec:'transf',day:todayStr(),edit:null},rk:{p:'mes',d:todayStr(),by:'u'},stack:[]};
+const S={tab:'pedidos',f:'prox',q:'',qc:'',qp:'',day:todayStr(),zona:'p',vt:'ventas',vd:todayStr(),cj:{sec:'transf',day:todayStr(),edit:null},rk:{p:'mes',d:todayStr(),by:'u'},stack:[]};
 const top=()=>S.stack[S.stack.length-1];
 let histOK=true,ignorePop=0;
 function openScreen(s){S.stack.push(s);
@@ -180,7 +190,7 @@ function render(){
   document.querySelectorAll('.scroll,.sheet').forEach((e,i)=>{e.scrollTop=sc[i]||0;});
 }
 function renderTab(){
-  const T=[['pedidos','📋','Pedidos'],['reparto','🚚','Reparto'],['caja','💵','Caja'],['clientes','👥','Clientes'],['productos','📦','Productos'],['top','🏆','Ranking','Productos más comprados'],['mas','⚙️','Más']];
+  const T=[['pedidos','📋','Pedidos'],['reparto','🚚','Reparto'],['caja','💵','Caja'],['clientes','👥','Clientes'],['productos','📦','Productos'],['top','💰','Ventas','Ventas'],['mas','⚙️','Más']];
   $('#nav').innerHTML=T.map(t=>`<button class="${S.tab===t[0]?'on':''}" data-act="tab" data-t="${t[0]}"><span>${t[1]}</span>${t[2]}</button>`).join('');
   const tt=T.find(t=>t[0]===S.tab),title=tt[3]||tt[2];
   $('#hdr').innerHTML=`<h1>${title}</h1>`+(S.tab==='productos'?'<button class="btn sm ghost" data-act="aumento">% Aumento</button>':'');
@@ -189,7 +199,7 @@ function renderTab(){
   if(S.tab==='pedidos')h=pedidosView();
   else if(S.tab==='reparto')h=repartoView();
   else if(S.tab==='clientes')h=`<input data-in="qc" placeholder="Buscar cliente…" value="${esc(S.qc)}" style="margin-bottom:10px"><div id="list">${clientesList()}</div>`;
-  else if(S.tab==='top')h=topView();
+  else if(S.tab==='top')h=ventasView();
   else if(S.tab==='caja')h=cajaView();
   else if(S.tab==='productos')h=`<input data-in="qp" placeholder="Buscar producto…" value="${esc(S.qp)}" style="margin-bottom:10px"><div id="list">${productosList()}</div>`;
   else h=masView();
@@ -267,7 +277,7 @@ function repartoView(){
     os.slice().sort((a,b)=>ordCli(a).nombre.localeCompare(ordCli(b).nombre)).map(o=>{const cl=ordCli(o);
     return `<div class="card"><div class="tap" data-act="ordDetail" data-id="${o.id}"><div class="row"><b class="sp">${esc(cl.nombre)}</b><b>${money(ordTotal(o))}</b></div>
       <div class="sub">${esc(cl.direccion||'Sin dirección')}</div><div class="sub clamp">${esc(itemsText(o))}</div></div>
-      ${cl.direccion?`<div class="acts" style="margin-top:10px"><a class="btn sm ghost" href="${esc(mapLink(cl))}" target="_blank" rel="noopener">📍 Abrir en el mapa</a></div>`:''}</div>`;}).join('');
+      ${hasMap(cl)?`<div class="acts" style="margin-top:10px"><a class="btn sm ghost" href="${esc(mapLink(cl))}" target="_blank" rel="noopener">📍 Abrir en el mapa</a></div>`:''}</div>`;}).join('');
   return h;
 }
 
@@ -310,13 +320,9 @@ function cajaView(){
   const C=S.cj,d=CJ.find(x=>x[0]===C.sec),all=db.caja[C.sec],ch=C.sec==='cheq';
   const arr=all.filter(x=>x.fecha===C.day),tot=arr.reduce((s,x)=>s+x.monto,0);
   const ed=C.edit?all.find(x=>x.id===C.edit):null;
-  const v=cjNeto(C.day);
-  const ln=(l,x,sg)=>`<tr><td>${sg} ${l}</td><td>${money(x)}</td></tr>`;
   let h=`<div class="chips">${CJ.map(x=>`<button class="chip ${C.sec===x[0]?'on':''}" data-act="cjSec" data-s="${x[0]}">${x[1]}</button>`).join('')}</div>
   <div class="dayn"><button class="btn ghost" data-act="cjDia" data-d="-1">‹</button><input type="date" data-in="cjDay" value="${C.day}" style="flex:1;text-align:center;font-weight:600"><button class="btn ghost" data-act="cjDia" data-d="1">›</button></div>
-  <div class="sub" style="margin:-4px 4px 10px;text-align:center">${esc(longDate(C.day))}</div>
-  <div class="card"><div class="row"><div class="sp"><div class="sub">VENTAS NETAS DEL DÍA</div><div class="sub">Sin pedidos de Malargüe</div></div><b class="big" style="font-size:26px;white-space:nowrap">${money(v.neto)}</b></div>
-  <table class="tbl" style="margin-top:8px;font-size:14px">${ln('Ventas (pedidos del día)',v.ventas,'')}${ln('Entregas',v.entr,'+')}${ln('Transferencias',v.transf,'−')}${ln('Gastos',v.gasto,'−')}${ln('Cuenta corriente',v.cc,'−')}${ln('Cheques',v.cheq,'−')}</table></div>`;
+  <div class="sub" style="margin:-4px 4px 10px;text-align:center">${esc(longDate(C.day))}</div>`;
   let form;
   if(ch){
     const rs=[...new Set(db.caja.cheq.map(x=>x.razon).concat(db.clientes.map(c=>c.nombre)))];
@@ -335,6 +341,19 @@ function cajaView(){
   h+=arr.length?arr.map(x=>ch?`<div class="card"><div class="row"><div class="sp"><b>${esc(x.razon)}</b><div class="sub">N° ${esc(x.nro)}${x.cobro?' · Cobro: '+esc(fmtDate(x.cobro))+' ('+esc(x.cobro)+')':''}</div></div><b>${money(x.monto)}</b>${btns(x)}</div></div>`
     :`<div class="card"><div class="row"><div class="sp"><b>${esc(x.nombre)}</b></div><b>${money(x.monto)}</b>${btns(x)}</div></div>`).join(''):`<div class="empty">Todavía no cargaste nada este día.</div>`;
   return h;
+}
+
+/* ---------- Ventas: cuenta del día + ranking ---------- */
+function ventasView(){
+  const subs=[['ventas','Ventas'],['ranking','Ranking']];
+  let h=`<div class="chips">${subs.map(x=>`<button class="chip ${S.vt===x[0]?'on':''}" data-act="vtSub" data-s="${x[0]}">${x[1]}</button>`).join('')}</div>`;
+  if(S.vt==='ranking')return h+topView();
+  const d=S.vd,v=cjNeto(d);
+  const r=(op,l,x)=>`<tr><td class="op">${op}</td><td>${l}</td><td class="n">${money(x)}</td></tr>`;
+  return h+`<div class="dayn"><button class="btn ghost" data-act="vDia" data-d="-1">‹</button><input type="date" data-in="vDay" value="${d}" style="flex:1;text-align:center;font-weight:600"><button class="btn ghost" data-act="vDia" data-d="1">›</button></div>
+  <div class="sub" style="margin:-4px 4px 10px;text-align:center">${esc(longDate(d))}</div>
+  <div class="card"><table class="calc">${r('','Ventas',v.ventas)}${r('+','Entregas',v.entr)}${r('−','Transferencias',v.transf)}${r('−','Gastos',v.gasto)}${r('−','Cuenta corriente',v.cc)}${r('−','Cheques',v.cheq)}<tr class="res"><td class="op">=</td><td>Ventas netas</td><td class="n">${money(v.neto)}</td></tr></table></div>
+  <div class="sub" style="text-align:center">Solo repartos propios, sin Malargüe.</div>`;
 }
 
 /* ---------- Ranking: productos más comprados ---------- */
@@ -397,7 +416,7 @@ function impParse(L){
   let rows=parseTable(L.text);const items=[];let ign=0;
   if(L.k==='cli'){
     if(rows.length&&/^(nombre|cliente|clientes|name)$/i.test(rows[0][0]))rows.shift();
-    rows.forEach(r=>{if(r[0])items.push({nombre:r[0],direccion:r[1]||''});else ign++;});
+    rows.forEach(r=>{if(r[0])items.push({nombre:r[0],direccion:r[1]||'',ubic:r[2]||''});else ign++;});
   }else{
     if(rows.length&&/^(nombre|producto|productos|nombre del producto|name)$/i.test(rows[0][0]))rows.shift();
     rows.forEach((r,i)=>{const pr=[];r.slice(1).forEach(x=>{const n=parseMoney(x);if(n>0&&pr.indexOf(n)<0)pr.push(n);});
@@ -420,7 +439,7 @@ function impPreview(L){
 function impSheet(L){
   const cl=L.k==='cli';
   return `<h3>Importar ${cl?'clientes':'productos'}</h3>
-  <div class="sub" style="margin-bottom:8px">${cl?'Columnas: <b>Nombre</b> y <b>Dirección</b>.':'Columnas: <b>Nombre</b> y después los <b>precios</b>, uno por columna.'} Copiá las filas de tu planilla y pegalas acá, o elegí un archivo CSV. Se <b>agregan</b> a lo que ya tenés: si alguno ya existe, queda repetido.</div>
+  <div class="sub" style="margin-bottom:8px">${cl?'Columnas: <b>Nombre</b>, <b>Dirección</b> y, si querés, <b>Ubicación</b> (coordenadas o link de Maps).':'Columnas: <b>Nombre</b> y después los <b>precios</b>, uno por columna.'} Copiá las filas de tu planilla y pegalas acá, o elegí un archivo CSV. Se <b>agregan</b> a lo que ya tenés: si alguno ya existe, queda repetido.</div>
   ${cl?'':`<div class="chips"><button class="chip ${L.mode!=='add'?'on':''}" data-act="impMode" data-m="upd">Actualizar precios si ya existe</button><button class="chip ${L.mode==='add'?'on':''}" data-act="impMode" data-m="add">Agregar siempre</button></div><div class="sub" style="margin-bottom:8px">Un producto "existe" si tiene el mismo nombre. Al actualizar, sus precios se reemplazan por los de la planilla; los pedidos ya hechos y el ranking no cambian.</div>`}
   <textarea data-in="impText" rows="6" placeholder="Pegá acá las filas…">${esc(L.text)}</textarea>
   <label class="btn ghost block" style="margin:8px 0">Elegir archivo CSV<input type="file" accept=".csv,.txt,text/csv,text/plain" data-in="impFile" style="display:none"></label>
@@ -490,7 +509,7 @@ function cliScreen(L){
   const os=db.pedidos.filter(o=>o.clienteId===c.id).sort((a,b)=>a.entrega<b.entrega?1:-1);
   return `<div class="screen"><header><button class="hdrback" data-act="back">‹</button><h1 style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.nombre)}</h1><button class="btn sm ghost" data-act="cliEdit" data-id="${c.id}">Editar</button></header>
   <div class="scroll"><div class="card"><div class="sub">Dirección</div><b>${esc(c.direccion||'Sin dirección')}</b></div>
-  <div class="acts"><button class="btn" data-act="newOrderFor" data-id="${c.id}">+ Nuevo pedido</button>${c.direccion?`<a class="btn ghost" href="${esc(mapLink(c))}" target="_blank" rel="noopener">📍 Mapa</a>`:''}</div>
+  <div class="acts"><button class="btn" data-act="newOrderFor" data-id="${c.id}">+ Nuevo pedido</button>${hasMap(c)?`<a class="btn ghost" href="${esc(mapLink(c))}" target="_blank" rel="noopener">📍 Mapa</a>`:''}</div>
   <h2>Pedidos de este cliente</h2>
   ${os.length?os.map(o=>`<div class="card tap" data-act="ordDetail" data-id="${o.id}"><div class="row"><b class="sp">${esc(fmtDate(o.entrega))}</b><b>${money(ordTotal(o))}</b></div><div class="sub clamp">${esc(itemsText(o))}</div></div>`).join(''):`<div class="empty">Todavía no tiene pedidos.</div>`}
   </div></div>`;
@@ -516,6 +535,8 @@ function cformSheet(L){
   return `<h3>${L.id?'Editar cliente':'Nuevo cliente'}</h3>
   <label class="f">Nombre<input id="f_nombre" value="${esc(c.nombre)}" autocomplete="off"></label>
   <label class="f">Dirección<input id="f_dir" value="${esc(c.direccion)}" autocomplete="off"></label>
+  <label class="f">Ubicación en el mapa (opcional)<input id="f_ubi" value="${esc(c.ubic||'')}" autocomplete="off" placeholder="-35.4733, -69.5842 o link de Google Maps"></label>
+  <div class="sub" style="margin:-4px 0 8px">Para rutas o distritos sin dirección: en Google Maps mantené apretado el punto exacto, copiá las coordenadas (o el link) y pegalas acá.</div>
   <div class="acts"><button class="btn ghost" data-act="back">Cancelar</button><button class="btn" data-act="saveCli">Guardar</button></div>
   ${L.id?`<button class="btn red block" style="margin-top:8px" data-act="delCli">Eliminar cliente</button>`:''}`;
 }
@@ -567,6 +588,13 @@ ins.qp=(el,ev)=>{if(ev!=='input')return;S.qp=el.value;$('#list').innerHTML=produ
 ins.day=(el,ev)=>{if(ev==='change'&&el.value){S.day=el.value;render();}};
 acts.sample=()=>{if(db.clientes.length||db.productos.length||db.pedidos.length)askConfirm('Esto reemplaza todos tus datos actuales por datos de ejemplo. ¿Continuar?','Reemplazar',loadSample,0,true);else loadSample();};
 acts.wipe=()=>askConfirm('¿Borrar TODOS los datos (clientes, productos y pedidos)? No se puede deshacer. Hacé un respaldo antes.','Borrar todo',()=>{db=fresh();save();render();toast('Datos borrados');},0,true);
+
+/* Ventas */
+/* ---------- Ventas: cuenta del día + ranking ---------- */
+
+acts.vtSub=el=>{S.vt=el.dataset.s;render();};
+acts.vDia=el=>{S.vd=addDays(S.vd,+el.dataset.d);render();};
+ins.vDay=(el,ev)=>{if(ev==='change'&&el.value){S.vd=el.value;render();}};
 
 /* Caja */
 acts.cjSec=el=>{S.cj.sec=el.dataset.s;S.cj.edit=null;render();};
@@ -637,7 +665,7 @@ acts.newOrderFor=el=>openScreen(newOrder(+el.dataset.id));
 acts.saveCli=()=>{
   const L=top();const g=id=>document.getElementById(id);const nombre=g('f_nombre').value.trim();
   if(!nombre){toast('Poné un nombre');return;}
-  const data={nombre,direccion:g('f_dir').value.trim()};
+  const data={nombre,direccion:g('f_dir').value.trim(),ubic:g('f_ubi').value.trim()};
   const c0=L.id?cli(L.id):null;let id;
   if(c0){Object.assign(c0,data);id=c0.id;db.pedidos.forEach(o=>{if(o.clienteId===id)o.cliente={nombre:data.nombre,direccion:data.direccion};});}
   else{id=nid();db.clientes.push(Object.assign({id},data));}
@@ -689,7 +717,7 @@ ins.impFile=el=>{const f=el.files&&el.files[0];if(!f)return;const L=top();
   r.readAsText(f);el.value='';};
 acts.impDo=()=>{
   const L=top();const r=impParse(L);if(!r.items.length){toast('No hay filas válidas para agregar');return;}
-  if(L.k==='cli')r.items.forEach(x=>db.clientes.push({id:nid(),nombre:x.nombre,direccion:x.direccion}));
+  if(L.k==='cli')r.items.forEach(x=>db.clientes.push({id:nid(),nombre:x.nombre,direccion:x.direccion,ubic:x.ubic||''}));
   else{let u=0,a=0;r.items.forEach(x=>{const k=nk(x.nombre);const ex=L.mode==='add'?[]:db.productos.filter(p=>nk(p.nombre)===k);
       if(ex.length){ex.forEach(p=>{p.precios=x.precios.slice();});u++;}else{db.productos.push({id:nid(),nombre:x.nombre,precios:x.precios});a++;}});
     save();closeScreen();toast(`${a} agregado${a==1?'':'s'}, ${u} actualizado${u==1?'':'s'}`);return;}
