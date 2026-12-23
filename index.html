@@ -103,7 +103,7 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mu);
    pedido:   {id, clienteId, cliente:{nombre,direccion}, entrega:'AAAA-MM-DD', items:[{prodId,nombre,cant,precio}]}
 */
 const KEY='mis_pedidos_v2',OLD='mis_pedidos_v1';
-function fresh(){return {v:2,seq:1,productos:[],clientes:[],pedidos:[],caja:{transf:[],entr:[],gasto:[]},ultimoRespaldo:null};}
+function fresh(){return {v:2,seq:1,productos:[],clientes:[],pedidos:[],caja:{transf:[],entr:[],gasto:[],cheq:[]},ultimoRespaldo:null};}
 function migrate(o){ /* de la versión anterior (con listas, comisiones, cta cte) */
   const d=fresh();d.seq=o.seq||1;
   d.clientes=(o.clientes||[]).map(c=>({id:c.id,nombre:c.nombre,direccion:c.direccion||''}));
@@ -115,7 +115,7 @@ function migrate(o){ /* de la versión anterior (con listas, comisiones, cta cte
 function normalize(d){ /* acepta datos v2 o de la versión anterior; devuelve null si no sirve */
   if(!d||!Array.isArray(d.productos)||!Array.isArray(d.clientes)||!Array.isArray(d.pedidos))return null;
   if(d.v===2){const r=Object.assign(fresh(),d);r.productos.forEach(p=>{if(!Array.isArray(p.precios)||!p.precios.length)p.precios=[0];});
-    r.caja=Object.assign({transf:[],entr:[],gasto:[]},r.caja||{});['transf','entr','gasto'].forEach(k=>{if(!Array.isArray(r.caja[k]))r.caja[k]=[];});return r;}
+    r.caja=Object.assign({transf:[],entr:[],gasto:[],cheq:[]},r.caja||{});['transf','entr','gasto','cheq'].forEach(k=>{if(!Array.isArray(r.caja[k]))r.caja[k]=[];});return r;}
   return migrate(d);}
 function load(){
   try{const s=localStorage.getItem(KEY);if(s){const r=normalize(JSON.parse(s));if(r)return r;}}catch(e){}
@@ -261,7 +261,7 @@ function repartoView(){
   if(!os.length)return h+`<div class="empty">No hay pedidos con entrega este día.</div>`;
   const c=carga(day),tot=c.reduce((s,x)=>s+x.c,0);
   h+=`<h2 style="margin-top:4px">Total a llevar</h2><div class="card">
-  <table class="tbl">${c.map(x=>`<tr><td>${esc(x.n)}</td><td>${x.c}</td></tr>`).join('')}<tr><td><b>TOTAL PRODUCTOS</b></td><td class="big" style="font-size:22px">${tot}</td></tr><tr><td><b>TOTAL VENTAS</b></td><td class="big" style="font-size:18px;white-space:nowrap">${money(os.reduce((s,o)=>s+ordTotal(o),0))}</td></tr>${ccSum(os)>0?`<tr><td><b>TOTAL CTA. CTE.</b></td><td class="big" style="font-size:18px;white-space:nowrap;color:#8a5a00">${money(ccSum(os))}</td></tr>`:''}</table>
+  <table class="tbl">${c.map(x=>`<tr><td>${esc(x.n)}</td><td>${x.c}</td></tr>`).join('')}<tr><td><b>TOTAL PRODUCTOS</b></td><td class="big" style="font-size:22px">${tot}</td></tr><tr><td><b>TOTAL VENTAS</b></td><td class="big" style="font-size:18px;white-space:nowrap">${money(os.reduce((s,o)=>s+ordTotal(o),0))}</td></tr><tr><td><b>COMISIÓN ${S.zona==='m'?8:5}%</b></td><td class="big" style="font-size:18px;white-space:nowrap">${money(os.reduce((s,o)=>s+ordTotal(o),0)*(S.zona==='m'?8:5)/100)}</td></tr>${ccSum(os)>0?`<tr><td><b>TOTAL CTA. CTE.</b></td><td class="big" style="font-size:18px;white-space:nowrap;color:#8a5a00">${money(ccSum(os))}</td></tr>`:''}</table>
   <div style="margin-top:10px"><button class="btn ghost block" data-act="copyCarga">Copiar lista de carga</button></div></div>`;
   h+=`<h2>Pedidos del día · ${os.length} pedido${os.length>1?'s':''} · ${money(os.reduce((s,o)=>s+ordTotal(o),0))}</h2>`+
     os.slice().sort((a,b)=>ordCli(a).nombre.localeCompare(ordCli(b).nombre)).map(o=>{const cl=ordCli(o);
@@ -299,21 +299,41 @@ function masView(){
 }
 
 /* ---------- Caja: transferencias, entregas y gastos ---------- */
-const CJ=[['transf','Transferencias','Cliente','Monto','TOTAL TRANSFERENCIAS DEL DÍA'],['entr','Entregas','Cliente','Monto','TOTAL ENTREGAS DEL DÍA'],['gasto','Gastos','Nombre','Total','TOTAL GASTOS DEL DÍA']];
+const CJ=[['transf','Transferencias','Cliente','Monto','TOTAL TRANSFERENCIAS DEL DÍA'],['entr','Entregas','Cliente','Monto','TOTAL ENTREGAS DEL DÍA'],['gasto','Gastos','Nombre','Total','TOTAL GASTOS DEL DÍA'],['cheq','Cheques','','Monto','TOTAL CHEQUES DEL DÍA']];
+const cjSum=(k,day)=>db.caja[k].filter(x=>x.fecha===day).reduce((s,x)=>s+x.monto,0);
+function cjNeto(day){
+  const os=db.pedidos.filter(o=>o.entrega===day&&!isMal(o));
+  const v={ventas:os.reduce((s,o)=>s+ordTotal(o),0),cc:ccSum(os),entr:cjSum('entr',day),transf:cjSum('transf',day),gasto:cjSum('gasto',day),cheq:cjSum('cheq',day)};
+  v.neto=v.ventas+v.entr-v.transf-v.gasto-v.cc-v.cheq;return v;
+}
 function cajaView(){
-  const C=S.cj,d=CJ.find(x=>x[0]===C.sec),all=db.caja[C.sec];
+  const C=S.cj,d=CJ.find(x=>x[0]===C.sec),all=db.caja[C.sec],ch=C.sec==='cheq';
   const arr=all.filter(x=>x.fecha===C.day),tot=arr.reduce((s,x)=>s+x.monto,0);
   const ed=C.edit?all.find(x=>x.id===C.edit):null;
+  const v=cjNeto(C.day);
+  const ln=(l,x,sg)=>`<tr><td>${sg} ${l}</td><td>${money(x)}</td></tr>`;
   let h=`<div class="chips">${CJ.map(x=>`<button class="chip ${C.sec===x[0]?'on':''}" data-act="cjSec" data-s="${x[0]}">${x[1]}</button>`).join('')}</div>
   <div class="dayn"><button class="btn ghost" data-act="cjDia" data-d="-1">‹</button><input type="date" data-in="cjDay" value="${C.day}" style="flex:1;text-align:center;font-weight:600"><button class="btn ghost" data-act="cjDia" data-d="1">›</button></div>
   <div class="sub" style="margin:-4px 4px 10px;text-align:center">${esc(longDate(C.day))}</div>
-  <div class="card"><b>${ed?'Editar':'Agregar'} ${d[1].toLowerCase().replace(/s$/,'')}</b>
-  <label class="f">${d[2]}<input id="cj_n" list="cj_dl" value="${ed?esc(ed.nombre):''}" autocomplete="off" placeholder="${d[2]}"></label>
-  ${C.sec==='gasto'?'':`<datalist id="cj_dl">${db.clientes.map(c=>`<option value="${esc(c.nombre)}">`).join('')}</datalist>`}
+  <div class="card"><div class="row"><div class="sp"><div class="sub">VENTAS NETAS DEL DÍA</div><div class="sub">Sin pedidos de Malargüe</div></div><b class="big" style="font-size:26px;white-space:nowrap">${money(v.neto)}</b></div>
+  <table class="tbl" style="margin-top:8px;font-size:14px">${ln('Ventas (pedidos del día)',v.ventas,'')}${ln('Entregas',v.entr,'+')}${ln('Transferencias',v.transf,'−')}${ln('Gastos',v.gasto,'−')}${ln('Cuenta corriente',v.cc,'−')}${ln('Cheques',v.cheq,'−')}</table></div>`;
+  let form;
+  if(ch){
+    const rs=[...new Set(db.caja.cheq.map(x=>x.razon).concat(db.clientes.map(c=>c.nombre)))];
+    form=`<label class="f">Fecha<input id="cj_f" type="date" value="${ed?ed.fecha:C.day}"></label>
+    <label class="f">N° de cheque<input id="cj_nro" value="${ed?esc(ed.nro):''}" autocomplete="off" placeholder="N° de cheque"></label>
+    <label class="f">Fecha de cobro<input id="cj_cobro" type="date" value="${ed?esc(ed.cobro||''):''}"></label>
+    <label class="f">Razón social<input id="cj_n" list="cj_dl" value="${ed?esc(ed.razon):''}" autocomplete="off" placeholder="Razón social"></label>
+    <datalist id="cj_dl">${rs.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>`;
+  }else form=`<label class="f">${d[2]}<input id="cj_n" list="cj_dl" value="${ed?esc(ed.nombre):''}" autocomplete="off" placeholder="${d[2]}"></label>
+  ${C.sec==='gasto'?'':`<datalist id="cj_dl">${db.clientes.map(c=>`<option value="${esc(c.nombre)}">`).join('')}</datalist>`}`;
+  h+=`<div class="card"><b>${ed?'Editar':'Agregar'} ${d[1].toLowerCase().replace(/s$/,'')}</b>${form}
   <label class="f">${d[3]}<input id="cj_m" type="number" inputmode="decimal" value="${ed?ed.monto:''}" placeholder="0"></label>
   <div class="acts"><button class="btn" data-act="cjSave">${ed?'Guardar cambios':'Agregar'}</button>${ed?'<button class="btn ghost" data-act="cjCancel">Cancelar</button>':''}</div></div>
   <div class="card"><div class="row"><div class="sp"><div class="sub">${d[4]}</div><div class="sub">${arr.length} registro${arr.length===1?'':'s'}</div></div><b class="big" style="font-size:24px">${money(tot)}</b></div></div>`;
-  h+=arr.length?arr.map(x=>`<div class="card"><div class="row"><div class="sp"><b>${esc(x.nombre)}</b></div><b>${money(x.monto)}</b><button class="cjx" data-act="cjEdit" data-id="${x.id}" aria-label="Editar">✎</button><button class="cjx" data-act="cjDel" data-id="${x.id}" aria-label="Borrar">✕</button></div></div>`).join(''):`<div class="empty">Todavía no cargaste nada este día.</div>`;
+  const btns=x=>`<button class="cjx" data-act="cjEdit" data-id="${x.id}" aria-label="Editar">✎</button><button class="cjx" data-act="cjDel" data-id="${x.id}" aria-label="Borrar">✕</button>`;
+  h+=arr.length?arr.map(x=>ch?`<div class="card"><div class="row"><div class="sp"><b>${esc(x.razon)}</b><div class="sub">N° ${esc(x.nro)}${x.cobro?' · Cobro: '+esc(fmtDate(x.cobro))+' ('+esc(x.cobro)+')':''}</div></div><b>${money(x.monto)}</b>${btns(x)}</div></div>`
+    :`<div class="card"><div class="row"><div class="sp"><b>${esc(x.nombre)}</b></div><b>${money(x.monto)}</b>${btns(x)}</div></div>`).join(''):`<div class="empty">Todavía no cargaste nada este día.</div>`;
   return h;
 }
 
@@ -556,13 +576,23 @@ acts.cjEdit=el=>{S.cj.edit=+el.dataset.id;render();$('#main').scrollTop=0;};
 acts.cjCancel=()=>{S.cj.edit=null;render();};
 acts.cjDel=el=>{const id=+el.dataset.id,sec=S.cj.sec;askConfirm('¿Borrar este registro?','Borrar',()=>{db.caja[sec]=db.caja[sec].filter(x=>x.id!==id);save();render();toast('Borrado');},0,true);};
 acts.cjSave=()=>{
-  const C=S.cj,n=$('#cj_n').value.trim(),m=num($('#cj_m').value);
-  if(!n){toast(C.sec==='gasto'?'Poné el nombre del gasto':'Poné el cliente');return;}
-  if(!(m>0)){toast('Poné un monto mayor a 0');return;}
-  const all=db.caja[C.sec];
-  if(C.edit){const x=all.find(x=>x.id===C.edit);if(x){x.nombre=n;x.monto=m;}}
-  else all.push({id:nid(),fecha:C.day,nombre:n,monto:m});
-  C.edit=null;save();render();toast('Guardado');
+  const C=S.cj,ch=C.sec==='cheq',n=$('#cj_n').value.trim(),m=num($('#cj_m').value);
+  const all=db.caja[C.sec];let rec;
+  if(ch){
+    const nro=$('#cj_nro').value.trim(),f=$('#cj_f').value||C.day,cobro=$('#cj_cobro').value||'';
+    if(!nro){toast('Poné el N° de cheque');return;}
+    if(!n){toast('Poné la razón social');return;}
+    if(!(m>0)){toast('Poné el monto del cheque');return;}
+    rec={fecha:f,nro:nro,cobro:cobro,razon:n,monto:m};
+  }else{
+    if(!n){toast(C.sec==='gasto'?'Poné el nombre del gasto':'Poné el cliente');return;}
+    if(!(m>0)){toast('Poné un monto mayor a 0');return;}
+    rec={fecha:C.day,nombre:n,monto:m};
+  }
+  if(C.edit){const x=all.find(x=>x.id===C.edit);if(x){if(!ch)rec.fecha=x.fecha;Object.assign(x,rec);}}
+  else all.push(Object.assign({id:nid()},rec));
+  C.edit=null;const mv=ch&&rec.fecha!==C.day;if(mv)C.day=rec.fecha;
+  save();render();toast(mv?'Guardado en el '+fmtDate(rec.fecha):'Guardado');
 };
 
 /* Pedidos */
